@@ -45,7 +45,11 @@ def get_kv_cache_shape_with_mesh(mesh: Mesh,
     axis_name = ShardingAxisName.ATTN_HEAD
     model_cnt = utils.get_mesh_shape_product(mesh, axis_name)
 
-    assert actual_num_kv_heads % model_cnt == 0
+    # For MLA models (e.g. DeepSeek), num_kv_heads=1 which is not divisible
+    # by model_cnt on large TP (e.g. TP=16). The MLA path below does not
+    # shard by kv_heads, so this check is not applicable.
+    if not use_mla:
+        assert actual_num_kv_heads % model_cnt == 0
     # NOTE(chengjiyao): Currently, the attention kernel is tailored to the
     # specific model, rather than being determined by the head_dim. If new
     # models are introduced with a head_dim of 64, this will require additional
@@ -101,7 +105,14 @@ def create_kv_caches(
     # TODO(xiang): fix this together with get_kv_cache_spec
     # cache_dtype = kv_cache_spec.dtype
 
-    cache_shape = get_kv_cache_shape_with_mesh(mesh, num_blocks, block_size,
+    # Round up num_blocks for MLA sharding (dim 0 sharded by model/TP)
+    if use_mla:
+        model_cnt = mesh.shape["model"]
+        num_blocks_aligned = ((num_blocks + model_cnt - 1) // model_cnt) * model_cnt
+    else:
+        num_blocks_aligned = num_blocks
+
+    cache_shape = get_kv_cache_shape_with_mesh(mesh, num_blocks_aligned, block_size,
                                                num_kv_heads, head_size,
                                                cache_dtype, use_mla)
 
