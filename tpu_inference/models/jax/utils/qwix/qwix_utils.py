@@ -103,6 +103,32 @@ DEFAULT_DEEPSEEK_FP4_MLP_MOE_FP8_ATTN_CONFIG = {
     }
 }
 
+# FP8-only config for DeepSeek on large TP (e.g. TP=16) where HBM is sufficient
+# Activated via env var: DEEPSEEK_SKIP_FP4=1
+DEFAULT_DEEPSEEK_FP8_ONLY_CONFIG = {
+    "qwix": {
+        "use_abstract_model":
+        True,
+        "scale_dtype":
+        "bfloat16",
+        "rules": [
+            {
+                "module_path": ".*.custom_module.experts.router.*",
+                "weight_qtype": None,
+            },
+            {
+                "module_path": ".*combine_experts.*",
+                "weight_qtype": None,
+            },
+            {
+                "module_path": ".*",
+                "weight_qtype": "float8_e4m3fn",
+                "act_qtype": "float8_e4m3fn",
+            },
+        ],
+    }
+}
+
 DEFAULT_LLAMA4_FP8_CONFIG = {
     "qwix": {
         "use_abstract_model":
@@ -480,6 +506,12 @@ def get_default_qwix_quantization_config(
     # NOTE (jacobplatin): we'll default to mixed FP8 (attention) + FP4 (MoE experts)
     # for DeepSeek
     if model_type == "deepseek_v3" and quant_method == "fp8":
+        skip_fp4 = os.environ.get("DEEPSEEK_SKIP_FP4", "0") == "1"
+        if skip_fp4:
+            logger.info(
+                "DEEPSEEK_SKIP_FP4=1: Using FP8-only config "
+                "(no FP4 for MoE experts)")
+            return copy.deepcopy(DEFAULT_DEEPSEEK_FP8_ONLY_CONFIG)
         # Dynamically fetch block size from HF config if available
         # Config fmt: 'weight_block_size': [1, 512] -> we want the 2nd dim for tile_size
         # NOTE: if the checkpoint is not 1D subchannel, we will throw an error
