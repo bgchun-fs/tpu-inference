@@ -564,13 +564,13 @@ class DeepseekV3MLA(DeepseekV3BaseAttention):
             self.query_tnh,  # q_rope
             self.keyvalue_skh,  # k
             self.keyvalue_skh,  # k_rope
-            P(ShardingAxisName.MLP_TENSOR),  # kv_cache
+            P(),  # kv_cache (replicated for MLA TP>1 compatibility)
             P(ShardingAxisName.ATTN_DATA),  # md.seq_lens: Replicated
             P(ShardingAxisName.ATTN_DATA),  # page_indices_flat: Replicated
             P(ShardingAxisName.ATTN_DATA),  # query_start_loc: Replicated
             P(ShardingAxisName.ATTN_DATA),  # distribution: Replicated
         )
-        out_specs = (self.attn_o_tnh, P(ShardingAxisName.MLP_TENSOR))
+        out_specs = (self.attn_o_tnh, P())
 
         def _mla_ragged_paged_attention(q, q_rope, k, k_rope, cache, *args):
             max_num_tokens = q.shape[0]

@@ -105,20 +105,14 @@ def create_kv_caches(
     # TODO(xiang): fix this together with get_kv_cache_spec
     # cache_dtype = kv_cache_spec.dtype
 
-    # Round up num_blocks for MLA sharding (dim 0 sharded by model/TP)
-    if use_mla:
-        model_cnt = mesh.shape["model"]
-        num_blocks_aligned = ((num_blocks + model_cnt - 1) // model_cnt) * model_cnt
-    else:
-        num_blocks_aligned = num_blocks
+    num_blocks_aligned = num_blocks
 
     cache_shape = get_kv_cache_shape_with_mesh(mesh, num_blocks_aligned, block_size,
                                                num_kv_heads, head_size,
                                                cache_dtype, use_mla)
 
     if use_mla:
-        sharding = NamedSharding(mesh,
-                                 PartitionSpec(ShardingAxisName.MLP_TENSOR))
+        sharding = NamedSharding(mesh, PartitionSpec())
     else:
         sharding = NamedSharding(
             mesh,
